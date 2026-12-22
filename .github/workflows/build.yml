@@ -79,12 +79,15 @@ jobs:
 
     - name: Build
       working-directory: androidx-main/frameworks/support
+      env:
+        ALLOW_PUBLIC_REPOS: "true"
       run: |
         rm -rf $GITHUB_WORKSPACE/.m2 || true
         ./gradlew \
           -Dgradle.user.home=$GITHUB_WORKSPACE/.gradle \
           -Dmaven.repo.local=$GITHUB_WORKSPACE/.m2 \
           --project-dir=camera \
+          --stacktrace \
           publishToMavenLocal
 
     - name: Upload patched CameraX video library
