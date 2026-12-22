@@ -53,6 +53,8 @@ jobs:
           -b "$MANIFEST" \
           --manifest-upstream-branch=androidx-main \
           --no-use-superproject \
+          --groups=default,platform-linux \
+          --platform=linux \
           --depth=1
 
         repo manifest -o "$RUNNER_TEMP/androidx-original-manifest.xml"
@@ -104,6 +106,9 @@ jobs:
 
         cat .repo/local_manifests/historical-pins.xml
 
+        grep 'path="prebuilts/fullsdk-linux/build-tools"' \
+          .repo/local_manifests/historical-pins.xml
+
         repo sync -j16
 
         test -d external/compose-hero-benchmarks/poxedex-compose
@@ -149,6 +154,42 @@ jobs:
         echo "8fad3d78296ca518113f3d29016617c7f9367dc005f932bd9d93bf45ba46072b  $GRADLE_ZIP" | sha256sum -c -
 
         df -h .
+
+    - name: Verify Android SDK environment
+      working-directory: androidx-main
+      run: |
+        SDK="$PWD/prebuilts/fullsdk-linux"
+
+        echo "Android SDK directory: $SDK"
+
+        echo "Build Tools repository revision:"
+        git -C "$SDK/build-tools" rev-parse HEAD
+
+        echo "Available Build Tools:"
+        ls -la "$SDK/build-tools"
+
+        echo "Available SDK platforms:"
+        ls -la "$SDK/platforms/"
+
+        test "$(git -C "$SDK/build-tools" rev-parse HEAD)" = \
+          "59e1753c1176223ea51525696f3c3c1f5699199f"
+
+        test -x "$SDK/build-tools/36.0.0/aapt"
+        test -x "$SDK/build-tools/36.0.0/aapt2"
+        test -s "$SDK/build-tools/36.0.0/source.properties"
+        test -s "$SDK/build-tools/36.0.0/package.xml"
+        test -s "$SDK/platforms/android-36/android.jar"
+
+        cat "$SDK/build-tools/36.0.0/source.properties"
+
+        echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+        echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+
+        printf 'sdk.dir=%s\ncmake.dir=%s\n' \
+          "$SDK" "$SDK/native-build-tools" \
+          > frameworks/support/local.properties
+
+        cat frameworks/support/local.properties
 
     - name: Build
       working-directory: androidx-main/frameworks/support
