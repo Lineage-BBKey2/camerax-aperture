@@ -30,12 +30,85 @@ jobs:
         wget https://storage.googleapis.com/git-repo-downloads/repo -O /usr/local/bin/repo
         chmod +x /usr/local/bin/repo
 
-    - name: Sync androidx-main
+    - name: Sync historical AndroidX snapshot
       run: |
+        SNAPSHOT=f51202a6b00460cbb0a77c423212ff6a0a8338ef
+        MANIFEST=62d757ab52bff2a52bbea13f21baa0aabbc80e58
+
+        SNAPSHOT_DIR="$RUNNER_TEMP/androidx-superproject"
+
+        git init "$SNAPSHOT_DIR"
+        git -C "$SNAPSHOT_DIR" fetch --depth=1 \
+          https://android.googlesource.com/superprojects/androidx \
+          "$SNAPSHOT"
+
+        git -C "$SNAPSHOT_DIR" ls-tree -r FETCH_HEAD \
+          > "$RUNNER_TEMP/androidx-snapshot-tree.txt"
+
         mkdir androidx-main
         cd androidx-main
-        repo init -u https://android.googlesource.com/platform/manifest -b androidx-main --depth=1
+
+        repo init \
+          -u https://android.googlesource.com/platform/manifest \
+          -b "$MANIFEST" \
+          --manifest-upstream-branch=androidx-main \
+          --no-use-superproject \
+          --depth=1
+
+        repo manifest -o "$RUNNER_TEMP/androidx-original-manifest.xml"
+
+        mkdir -p .repo/local_manifests
+
+        python3 - <<'PY'
+        import os
+        import xml.etree.ElementTree as ET
+        from pathlib import Path
+
+        temp = Path(os.environ["RUNNER_TEMP"])
+        pins = {}
+
+        for line in (temp / "androidx-snapshot-tree.txt").read_text().splitlines():
+            metadata, path = line.split("\t", 1)
+            mode, kind, revision = metadata.split()
+
+            if mode == "160000":
+                pins[path] = revision
+
+        original = ET.parse(temp / "androidx-original-manifest.xml").getroot()
+        overlay = ET.Element("manifest")
+
+        for project in original.findall("project"):
+            name = project.attrib["name"]
+            path = project.get("path", name)
+
+            if path not in pins:
+                raise RuntimeError(f"No historical revision for {path}")
+
+            ET.SubElement(
+                overlay,
+                "extend-project",
+                name=name,
+                path=path,
+                revision=pins[path],
+            )
+
+        ET.indent(overlay, space="  ")
+        ET.ElementTree(overlay).write(
+            ".repo/local_manifests/historical-pins.xml",
+            encoding="UTF-8",
+            xml_declaration=True,
+        )
+
+        print(f"Pinned {len(overlay)} project revisions")
+        PY
+
+        cat .repo/local_manifests/historical-pins.xml
+
         repo sync -j16
+
+        test -d external/compose-hero-benchmarks/poxedex-compose
+
+        df -h .
 
     - name: Remove .repo/project-objects/platform/prebuilts/androidx to save some space
       working-directory: androidx-main
