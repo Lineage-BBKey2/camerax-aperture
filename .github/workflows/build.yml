@@ -55,6 +55,10 @@ jobs:
         git fetch aosp c6155c0227c25d3cbdbeafb3e42418b5d843c5df && git cherry-pick FETCH_HEAD # Upgrade to KGP 2.2.0
         git fetch aosp 44978cd69f478dffdeb5356510f3d8757b47ff12 && git cherry-pick FETCH_HEAD # Upgrade to Gradle 9.0.0: take 2
         git fetch aosp 7220657968527f98a506d98b36cc8f99b51a2810 && git cherry-pick FETCH_HEAD # Update handling of metalava issues with warning error when new severity
+        git apply --check "$GITHUB_WORKSPACE/patches/0002-camera-video-release-codec-on-init-failure.patch"
+        git apply "$GITHUB_WORKSPACE/patches/0002-camera-video-release-codec-on-init-failure.patch"
+        git add camera/camera-video/src/main/java/androidx/camera/video/internal/encoder/EncoderImpl.java
+        git commit -m "camera-video: Release codec on failed initialization"
         popd
 
     - name: Build
@@ -67,12 +71,10 @@ jobs:
           --project-dir=camera \
           publishToMavenLocal
 
-    - name: Commit changes
-      run: |
-        git add .m2
-        git commit -m "Publish maven artifacts" || true
-
-    - name: Push changes to repo
-      uses: ad-m/github-push-action@master
+    - name: Upload patched CameraX video library
+      uses: actions/upload-artifact@v4
       with:
-        branch: ${{ github.ref }}
+        name: camera-video-key2
+        path: .m2/androidx/camera/camera-video/1.5.0/camera-video-1.5.0.aar
+        include-hidden-files: true
+        if-no-files-found: error

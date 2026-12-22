@@ -1,0 +1,30 @@
+diff --git a/camera/camera-video/src/main/java/androidx/camera/video/internal/encoder/EncoderImpl.java b/camera/camera-video/src/main/java/androidx/camera/video/internal/encoder/EncoderImpl.java
+--- a/camera/camera-video/src/main/java/androidx/camera/video/internal/encoder/EncoderImpl.java
++++ b/camera/camera-video/src/main/java/androidx/camera/video/internal/encoder/EncoderImpl.java
+@@ -280,7 +280,26 @@
++        boolean resetSucceeded = false;
+         try {
+             reset();
++            resetSucceeded = true;
+         } catch (MediaCodec.CodecException e) {
+             throw new InvalidConfigException(e);
++        } finally {
++            if (!resetSucceeded) {
++                try {
++                    Logger.d(mTag, "Releasing MediaCodec after failed encoder initialization");
++                    mMediaCodec.release();
++                } catch (RuntimeException e) {
++                    Logger.w(mTag, "Failed to release MediaCodec after initialization failure", e);
++                }
++                if (mEncoderInput instanceof SurfaceInput) {
++                    try {
++                        ((SurfaceInput) mEncoderInput).releaseSurface();
++                    } catch (RuntimeException e) {
++                        Logger.w(mTag, "Failed to release input surface after initialization failure",
++                                e);
++                    }
++                }
++            }
+         }
+
+         AtomicReference<Completer<Void>> releaseFutureRef = new AtomicReference<>();
