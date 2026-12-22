@@ -61,6 +61,22 @@ jobs:
         git commit -m "camera-video: Release codec on failed initialization"
         popd
 
+    - name: Restore Gradle 9.0.0 distribution
+      working-directory: androidx-main
+      run: |
+        GRADLE_ZIP="tools/external/gradle/gradle-9.0.0-bin.zip"
+        mkdir -p "$(dirname "$GRADLE_ZIP")"
+
+        if [ ! -f "$GRADLE_ZIP" ]; then
+          curl --fail --location --retry 3 \
+            https://services.gradle.org/distributions/gradle-9.0.0-bin.zip \
+            -o "$GRADLE_ZIP"
+        fi
+
+        echo "8fad3d78296ca518113f3d29016617c7f9367dc005f932bd9d93bf45ba46072b  $GRADLE_ZIP" | sha256sum -c -
+
+        df -h .
+
     - name: Build
       working-directory: androidx-main/frameworks/support
       run: |
