@@ -191,18 +191,53 @@ jobs:
 
         cat frameworks/support/local.properties
 
-    - name: Build
+    - name: Build camera-video
       working-directory: androidx-main/frameworks/support
       env:
         ALLOW_PUBLIC_REPOS: "true"
+        PROJECT_PREFIX: ":camera:camera-video"
       run: |
-        rm -rf $GITHUB_WORKSPACE/.m2 || true
+        rm -rf "$GITHUB_WORKSPACE/.m2" || true
+
+        echo "Available system resources:"
+        free -h
+        df -h .
+        nproc
+
+        # Reduce Gradle and Kotlin compiler heap limits.
+        sed -i -E '/^org\.gradle\.jvmargs=/ {
+          s/-Xmx[0-9]+[gGmM]/-Xmx5g/
+          s/,-Xmx[0-9]+[gGmM]/,-Xmx2g/
+        }' gradle.properties
+
+        echo "Effective Gradle JVM configuration:"
+        grep '^org.gradle.jvmargs=' gradle.properties
+
+        # Periodically report resource usage.
+        (
+          while true; do
+            sleep 60
+            echo "===== Resource usage: $(date -u) ====="
+            free -h
+            df -h .
+            ps -eo pid,comm,rss,%mem --sort=-rss | head -n 8 || true
+          done
+        ) &
+
+        MONITOR_PID=$!
+        trap 'kill "$MONITOR_PID" 2>/dev/null || true' EXIT
+
         ./gradlew \
-          -Dgradle.user.home=$GITHUB_WORKSPACE/.gradle \
-          -Dmaven.repo.local=$GITHUB_WORKSPACE/.m2 \
-          --project-dir=camera \
+          -Dgradle.user.home="$GITHUB_WORKSPACE/.gradle" \
+          -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2" \
+          -Pandroidx.lowMemory \
+          --max-workers=2 \
+          --no-parallel \
+          --no-configuration-cache \
+          --no-daemon \
+          --console=plain \
           --stacktrace \
-          publishToMavenLocal
+          :camera:camera-video:publishToMavenLocal
 
     - name: Upload patched CameraX video library
       uses: actions/upload-artifact@v4
